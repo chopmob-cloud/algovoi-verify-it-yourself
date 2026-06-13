@@ -22,7 +22,7 @@ PY="$(command -v python3 || command -v python || true)"
 bar()  { printf '%s\n' "------------------------------------------------------------"; }
 step() { bar; printf '  %s\n' "$1"; bar; }
 
-step "1/4  Trust base — two public libraries, no AlgoVoi code"
+step "1/5  Trust base — two public libraries, no AlgoVoi code"
 if "$PY" -c "import pqcrypto, rfc8785" 2>/dev/null; then
   echo "  present: pqcrypto + rfc8785"
 else
@@ -43,15 +43,15 @@ else
   fi
 fi
 
-step "2/4  Fetch AlgoVoi's live, public, Falcon-1024-signed key registry"
+step "2/5  Fetch AlgoVoi's live, public, Falcon-1024-signed key registry"
 curl -fsS "$REGISTRY_URL" -o "$WORK/registry.json"
 echo "  fetched $(wc -c < "$WORK/registry.json") bytes from $REGISTRY_URL"
 
-step "3/4  Verify it — offline, from the published public key alone"
+step "3/5  Verify it — offline, from the published public key alone"
 "$PY" "$VERIFY" product-keys "$WORK/registry.json"
 echo "  ^ exit 0 = every Falcon-1024 signature re-derived correctly, on YOUR machine."
 
-step "4/4  Now break it — change ONE character of a signed key, re-verify"
+step "4/5  Now break it — change ONE character of a signed key, re-verify"
 "$PY" - "$WORK/registry.json" "$WORK/tampered.json" <<'PY_EOF'
 import json, sys
 src, dst = sys.argv[1], sys.argv[2]
@@ -67,6 +67,11 @@ else
   echo "  ^ exit 1 = the post-quantum signature caught a single-character change."
 fi
 
+step "5/5  Verify a real signed evidence pack — fully offline, no network"
+"$PY" "$VERIFY" pack "$HERE/sample-evidence-pack"
+echo "  ^ a genuine AlgoVoi-signed evidence pack (synthetic demo record, demo key included)."
+echo "    Change one byte of any chain file and it fails at exactly that entry, like above."
+
 bar
 cat <<'DONE'
   You just proved, on your own machine, with no AlgoVoi code in your trust base:
@@ -77,6 +82,7 @@ cat <<'DONE'
       era (Falcon-1024 / FN-DSA-1024)
     - a single altered byte is caught at exactly that entry
     - key-rotation lineage is cross-signed, so a long-lived anchor's succession is provable
+    - a full evidence pack (archive, access, and timestamp chains) verifies the same way, offline
 
   That is the whole promise: evidence you can defend to an auditor, a court, or
   your own security team — years from now, without trusting the vendor.

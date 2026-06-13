@@ -14,10 +14,11 @@ bash verify_it_yourself.sh
 
 The script installs its two-library trust base (`pqcrypto` + `rfc8785`) into a throwaway venv,
 fetches AlgoVoi's live signed key registry, verifies every Falcon-1024 signature offline, then
-changes one character of a signed key and shows the signature catch it.
+changes one character of a signed key and shows the signature catch it. Finally it verifies a
+bundled, genuine signed evidence pack — fully offline, no network.
 
 Expected: `PRODUCT REGISTRY VERIFIED` (exit 0), then after tampering `REGISTRY VERIFICATION FAILED`
-(exit 1).
+(exit 1), then `ALL EVIDENCE VERIFIED` for the bundled pack.
 
 ## What it proves
 
@@ -34,6 +35,24 @@ anchor any signer: by the TLS domain you fetched it from (`api.algovoi.co.uk`), 
 fingerprint `cf36870dd671f95a` out-of-band. The signature then proves everything from that anchor
 forward — true of every signature system, X.509 included. It proves the record is the authentic,
 unaltered thing AlgoVoi signed, not that its contents are true, and not real-time revocation.
+
+## The included trust sample
+
+This repo ships a real, signed evidence pack in [`sample-evidence-pack/`](sample-evidence-pack) so you
+can verify the full evidence path, not just the key registry:
+
+```bash
+python3 algovoi_verify.py pack sample-evidence-pack
+```
+
+It prints `ALL EVIDENCE VERIFIED`. The pack holds an archive receipt, an access-log chain, and a
+post-quantum timestamp chain, all Falcon-1024 signed. Change one byte of any chain file and re-run —
+it fails at exactly that entry.
+
+The pack is signed with a demo key included in the pack and holds a synthetic record (no customer
+data), so it demonstrates the verification and tamper-evidence mechanics end to end. AlgoVoi's
+*identity* is what the live registry above anchors; evidence signed by AlgoVoi's production keys is
+what you generate and verify in a pilot.
 
 ## Verify your own evidence
 
