@@ -54,6 +54,27 @@ data), so it demonstrates the verification and tamper-evidence mechanics end to 
 *identity* is what the live registry above anchors; evidence signed by AlgoVoi's production keys is
 what you generate and verify in a pilot.
 
+## Try to break it yourself
+
+Verifying is easy. Breaking should be impossible — so we ship the adversarial suite we ran on
+ourselves and invite you to re-run it:
+
+```bash
+. .venv/bin/activate          # reuse the trust base from verify_it_yourself.sh
+                              # Windows: .venv\Scripts\activate
+python3 break_us_yourself.py
+```
+
+It throws forgery, tampering, key-substitution, downgrade-to-`alg=none`, signature bit-flips,
+cross-key forgery, chain/pack splicing, canonicalisation tricks (Unicode NFC/NFD, number forms),
+and thousands of randomised byte-mutations at the verifier — using only `pqcrypto` + `rfc8785`,
+no AlgoVoi service. Every attack should print `RESISTED`.
+
+The two non-breaks it reports are documented, not flaws: a registry re-signed with an *attacker's*
+key is accepted (it's self-signed — anchor identity by TLS or a pinned fingerprint), and an envelope
+re-serialised with different whitespace still verifies (the *signed content* is unchanged). A real
+`BROKEN`? Please open an issue — that's what the suite is for.
+
 ## Verify your own evidence
 
 ```bash
