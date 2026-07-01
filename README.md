@@ -1,8 +1,8 @@
 # AlgoVoi — Verify It Yourself
 
 **Don't trust AlgoVoi. Verify us.** In five minutes, prove on your own machine that AlgoVoi's
-evidence is genuine, post-quantum signed, and tamper-evident — offline, with **no AlgoVoi code in
-your trust base**.
+agentic payment receipts and evidence are genuine, post-quantum signed, and tamper-evident — offline, with **no AlgoVoi code in
+your trust base**. This is the offline-verifiable x402 agentic payment receipt audit path: same JCS (RFC 8785) substrate, Falcon-1024 signed, re-derivable from the canonical bytes alone.
 
 ## Run it
 
@@ -85,6 +85,8 @@ python3 algovoi_verify.py keys    rotation_proofs.json
 ```
 
 Talk pilot: pilot@algovoi.co.uk · https://docs.algovoi.co.uk/verifiable-archive
+
+Docs: [Offline-verifiable receipts](https://docs.algovoi.co.uk/offline-verifiable-receipts) · [Verifiable x402 receipt](https://docs.algovoi.co.uk/verifiable-x402-receipt) · [No-PII compliance receipt](https://docs.algovoi.co.uk/no-pii-compliance-receipt)
 
 ---
 Licensed under Apache-2.0 (see `LICENSE`).
