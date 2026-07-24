@@ -18,13 +18,14 @@ changes one character of a signed key and shows the signature catch it. Finally 
 bundled, genuine signed evidence pack — fully offline, no network.
 
 Expected: `PRODUCT REGISTRY VERIFIED` (exit 0), then after tampering `REGISTRY VERIFICATION FAILED`
-(exit 1), then `ALL EVIDENCE VERIFIED` for the bundled pack.
+(exit 1), then `ALL EVIDENCE VERIFIED AND ANCHORED to kid 369b7f6a2d15f0f4` for the bundled pack.
 
 ## What it proves
 
 - the registry was signed by the holder of the key published at `api.algovoi.co.uk`, whose `kid` is
   a SHA-256 fingerprint of that key
-- the evidence is genuine, unaltered, and offline-verifiable into the post-quantum era (Falcon-1024)
+- the evidence is unaltered and offline-verifiable into the post-quantum era (Falcon-1024), and,
+  when you pass the signer fingerprint you pinned out-of-band, that it was signed by that key
 - a single altered byte is caught, at exactly that entry
 - key-rotation lineage is cross-signed, so a long-lived anchor's succession is provable
 
@@ -42,12 +43,36 @@ This repo ships a real, signed evidence pack in [`sample-evidence-pack/`](sample
 can verify the full evidence path, not just the key registry:
 
 ```bash
-python3 algovoi_verify.py pack sample-evidence-pack
+python3 algovoi_verify.py pack sample-evidence-pack 369b7f6a2d15f0f4
 ```
 
-It prints `ALL EVIDENCE VERIFIED`. The pack holds an archive receipt, an access-log chain, and a
-post-quantum timestamp chain, all Falcon-1024 signed. Change one byte of any chain file and re-run —
-it fails at exactly that entry.
+It prints `ALL EVIDENCE VERIFIED AND ANCHORED to kid 369b7f6a2d15f0f4`. The pack holds an archive
+receipt, an access-log chain, and a post-quantum timestamp chain, all Falcon-1024 signed. Change one
+byte of any chain file and re-run — it fails at exactly that entry.
+
+That trailing `kid` is the anchor, and it is not decoration. A pack carries its own public key, so
+the signatures alone prove the pack is internally consistent, not who produced it: anyone can
+generate a keypair and build a fabricated pack that verifies perfectly against itself. Drop the
+argument and the verifier says so plainly rather than claiming more than it can:
+
+```
+$ python3 algovoi_verify.py pack sample-evidence-pack
+RESULT: ALL EVIDENCE INTACT, KEY NOT ANCHORED — signed by kid 369b7f6a2d15f0f4, which this
+artifact supplied itself. Re-run with the kid you pinned out-of-band to prove authenticity.
+$ echo $?
+3
+```
+
+| Exit | Meaning |
+|---|---|
+| `0` | every signature and hash-link re-derived **and** the key matched the kid you pinned |
+| `1` | verification failed: bad signature, broken chain, or the kid did not match |
+| `2` | usage error, or the artifact was not recognised |
+| `3` | cryptographically intact, but the key is self-asserted — you passed no expected kid |
+
+A receipt or a chain has no such gap, because you hand the verifier the public key yourself. Treat
+`3` as "not yet evidence": it is the correct answer for an unanchored pack, and it must never be
+scripted as success.
 
 The pack is signed with a demo key included in the pack and holds a synthetic record (no customer
 data), so it demonstrates the verification and tamper-evidence mechanics end to end. AlgoVoi's
