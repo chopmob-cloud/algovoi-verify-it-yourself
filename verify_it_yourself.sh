@@ -68,8 +68,11 @@ else
 fi
 
 step "5/5  Verify a real signed evidence pack — fully offline, no network"
-"$PY" "$VERIFY" pack "$HERE/sample-evidence-pack"
+PACK_KID="369b7f6a2d15f0f4"   # this demo pack's signer fingerprint, pinned here out-of-band
+"$PY" "$VERIFY" pack "$HERE/sample-evidence-pack" "$PACK_KID"
 echo "  ^ a genuine AlgoVoi-signed evidence pack (synthetic demo record, demo key included)."
+echo "    The kid argument is the anchor. A pack carries its own public key, so without it the"
+echo "    verifier reports the key as self-asserted and exits 3 rather than claiming authenticity."
 echo "    Change one byte of any chain file and it fails at exactly that entry, like above."
 
 bar
@@ -78,8 +81,9 @@ cat <<'DONE'
     - the registry was signed by the holder of the key published at api.algovoi.co.uk,
       whose kid is a SHA-256 fingerprint of that key (anchor it via TLS or a pinned
       fingerprint — the signature then proves everything from that anchor forward)
-    - the evidence is genuine, unaltered, and offline-verifiable into the post-quantum
-      era (Falcon-1024 / FN-DSA-1024)
+    - the evidence is unaltered and offline-verifiable into the post-quantum era
+      (Falcon-1024 / FN-DSA-1024), and was signed by the kid pinned above — a pack
+      carries its own key, so that anchor is what turns integrity into authenticity
     - a single altered byte is caught at exactly that entry
     - key-rotation lineage is cross-signed, so a long-lived anchor's succession is provable
     - a full evidence pack (archive, access, and timestamp chains) verifies the same way, offline

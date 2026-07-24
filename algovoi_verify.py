@@ -8,19 +8,31 @@ base is two public, audited-primitive libraries:
 
     pip install pqcrypto rfc8785
 
-It re-derives every Falcon-1024 (FN-DSA-1024) signature and SHA-256 hash-link itself, from the
-published public key alone — no secret key, no running service, no network. If it prints OK, the
-evidence is genuine and unaltered; if a single byte was changed, it fails at exactly that entry.
+It re-derives every Falcon-1024 (FN-DSA-1024) signature and SHA-256 hash-link itself — no secret
+key, no running service, no network. If a single byte was changed, it fails at exactly that entry.
 
 Usage:
-    python algovoi_verify.py pack <pack_dir>                       # a full evidence pack
-    python algovoi_verify.py epi <epi_dir>                         # a .epi portable-evidence artifact
+    python algovoi_verify.py pack <pack_dir> [<expected_kid>]      # a full evidence pack
+    python algovoi_verify.py epi <epi_dir> [<expected_kid>]        # a .epi portable-evidence artifact
     python algovoi_verify.py receipt <receipt.txt> <pubkey.b64>    # one signed receipt
     python algovoi_verify.py chain <chain.json> <pubkey.b64>       # a signed-chain stream (JSON array)
-    python algovoi_verify.py keys <rotation_proofs.json>           # an F7 key-rotation lineage
+    python algovoi_verify.py keys <proofs.json> [<genesis_kid>]    # an F7 key-rotation lineage
     python algovoi_verify.py product-keys <registry.json> [<kid>]  # AlgoVoi product key registry (+ optional kid lookup)
 
-Exit code 0 iff everything verifies.
+**Anchoring.** A receipt or a chain is anchored by construction: you supply the public key
+yourself. An evidence pack, a .epi and a key lineage instead carry the signing public key
+*inside the artifact*, so re-deriving their signatures proves the artifact is internally
+consistent and unaltered — it does NOT prove who signed it. Anyone can generate a keypair and
+produce a wholly fabricated pack that is internally perfect. To get authenticity you must anchor
+the key out-of-band, exactly as you would for any signer (X.509 included): pin the `kid`
+fingerprint published at https://api.algovoi.co.uk/.well-known/algovoi-product-keys.json and
+pass it as `<expected_kid>`.
+
+Exit codes:
+    0  verified AND anchored to the expected kid
+    1  verification failed (bad signature, broken chain, or kid mismatch)
+    2  usage error / artifact not recognised
+    3  cryptographically intact, but the key is self-asserted — no expected kid was supplied
 """
 from __future__ import annotations
 
@@ -105,6 +117,23 @@ def _kid(pk: bytes) -> str:
     return hashlib.sha256(pk).hexdigest()[:16]
 
 
+def _anchor(kid: str, expected: str | None, ok_all: bool, subject: str) -> tuple[str, int]:
+    """Resolve the trust half of a self-contained artifact into a (result line, exit code).
+
+    The signature checks prove the artifact is intact. They say nothing about *who* signed it,
+    because the key travelled inside the artifact. Only a `kid` the caller pinned out-of-band
+    turns that into authenticity, so an unanchored run must never be reported as fully verified.
+    """
+    if not ok_all:
+        return f"{subject} VERIFICATION FAILED", 1
+    if expected is None:
+        return (f"{subject} INTACT, KEY NOT ANCHORED — signed by kid {kid}, which this artifact "
+                f"supplied itself. Re-run with the kid you pinned out-of-band to prove authenticity.", 3)
+    if kid != expected:
+        return f"{subject} VERIFICATION FAILED — kid {kid} does not match expected {expected}", 1
+    return f"{subject} VERIFIED AND ANCHORED to kid {kid}", 0
+
+
 def verify_rotation_proof(proof: dict) -> bool:
     """An F7 rotation proof: both cross-signatures valid + each kid matches its embedded public key."""
     try:
@@ -120,7 +149,16 @@ def verify_rotation_proof(proof: dict) -> bool:
         return False
 
 
-def verify_key_chain(proofs: list[dict]) -> tuple[bool, str]:
+def verify_key_chain(proofs: list[dict], genesis_kid: str | None = None) -> tuple[bool, str]:
+    """Verify an ordered old->new rotation lineage.
+
+    Every proof carries both public keys, so an unanchored lineage only proves internal
+    consistency: a whole fake lineage cross-signs perfectly. `genesis_kid` pins the first
+    `old_kid` to a fingerprint obtained out-of-band, which is what makes the lineage evidence.
+    """
+    if genesis_kid is not None and proofs and proofs[0].get('old_kid') != genesis_kid:
+        got = proofs[0].get('old_kid')
+        return False, f"genesis_mismatch (expected {genesis_kid}, got {got})"
     prev_new = None
     for i, p in enumerate(proofs):
         if not verify_rotation_proof(p):
@@ -128,10 +166,11 @@ def verify_key_chain(proofs: list[dict]) -> tuple[bool, str]:
         if prev_new is not None and p["old_kid"] != prev_new:
             return False, f"lineage_gap@{i}"
         prev_new = p["new_kid"]
-    return True, f"{len(proofs)} rotations, current_kid={prev_new}"
+    anchored = "anchored to genesis" if genesis_kid else "NOT ANCHORED (genesis kid self-asserted)"
+    return True, f"{len(proofs)} rotations, current_kid={prev_new}, {anchored}"
 
 
-def verify_pack(pack_dir: str) -> int:
+def verify_pack(pack_dir: str, expected_kid: str | None = None) -> int:
     with open(os.path.join(pack_dir, "public_key.b64"), encoding="utf-8") as fh:
         pk = base64.b64decode(fh.read().strip())
 
@@ -142,7 +181,8 @@ def verify_pack(pack_dir: str) -> int:
     print("=" * 70)
     print("AlgoVoi free verifier — offline, public key only, no AlgoVoi code")
     print(f"  pack: {pack_dir}")
-    print(f"  public key kid: {_kid(pk)}  (Falcon-1024, {len(pk)} bytes)")
+    _tag = "  [supplied by the pack, not anchored]" if expected_kid is None else f"  [expected {expected_kid}]"
+    print(f"  public key kid: {_kid(pk)}  (Falcon-1024, {len(pk)} bytes){_tag}")
     print("=" * 70)
 
     ok_all = True
@@ -166,14 +206,19 @@ def verify_pack(pack_dir: str) -> int:
               f"each tsa.messageImprint == hash(archive receipt)")
         ok_all &= bind_ok
 
+    line, code = _anchor(_kid(pk), expected_kid, ok_all, "ALL EVIDENCE")
     print("=" * 70)
-    print("RESULT:", "ALL EVIDENCE VERIFIED" if ok_all else "VERIFICATION FAILED")
+    print("RESULT:", line)
     print("=" * 70)
-    return 0 if ok_all else 1
+    return code
 
 
-def verify_epi(epi_dir: str) -> int:
-    """Verify a `.epi` artifact (AlgoVoi PQC profile) with the spec's five checks. Falcon-1024 suite."""
+def verify_epi(epi_dir: str, expected_kid: str | None = None) -> int:
+    """Verify a `.epi` artifact (AlgoVoi PQC profile) with the spec's five checks. Falcon-1024 suite.
+
+    `expected_kid` is the signer fingerprint pinned out-of-band. Without it the five checks still
+    run, but the key came from inside the artifact, so the result is intact-not-authentic (exit 3).
+    """
     def path(n):
         return os.path.join(epi_dir, n)
 
@@ -258,10 +303,11 @@ def verify_epi(epi_dir: str) -> int:
     for name, ok, det in results:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name:<16} {det}")
     ok_all = all(ok for _, ok, _ in results)
+    line, code = _anchor(_kid(pk) if pk else "?", expected_kid, ok_all, ".epi")
     print("=" * 70)
-    print("RESULT:", ".epi VERIFIED" if ok_all else ".epi VERIFICATION FAILED")
+    print("RESULT:", line)
     print("=" * 70)
-    return 0 if ok_all else 1
+    return code
 
 
 def verify_product_registry(path: str, kid: str | None = None) -> int:
@@ -325,10 +371,10 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 2
     cmd = argv[0]
-    if cmd == "pack" and len(argv) == 2:
-        return verify_pack(argv[1])
-    if cmd == "epi" and len(argv) == 2:
-        return verify_epi(argv[1])
+    if cmd == "pack" and len(argv) in (2, 3):
+        return verify_pack(argv[1], argv[2] if len(argv) == 3 else None)
+    if cmd == "epi" and len(argv) in (2, 3):
+        return verify_epi(argv[1], argv[2] if len(argv) == 3 else None)
     if cmd == "receipt" and len(argv) == 3:
         env = open(argv[1], encoding="utf-8").read()
         pk = base64.b64decode(open(argv[2], encoding="utf-8").read().strip())
@@ -341,11 +387,12 @@ def main(argv: list[str]) -> int:
         ok, detail = verify_chain(envs, pk)
         print(("PASS" if ok else "FAIL"), "chain", detail)
         return 0 if ok else 1
-    if cmd == "keys" and len(argv) == 2:
+    if cmd == "keys" and len(argv) in (2, 3):
+        genesis = argv[2] if len(argv) == 3 else None
         proofs = json.load(open(argv[1], encoding="utf-8"))
-        ok, detail = verify_key_chain(proofs)
+        ok, detail = verify_key_chain(proofs, genesis)
         print(("PASS" if ok else "FAIL"), "key lineage", detail)
-        return 0 if ok else 1
+        return (0 if genesis else 3) if ok else 1
     if cmd == "product-keys" and len(argv) in (2, 3):
         return verify_product_registry(argv[1], argv[2] if len(argv) == 3 else None)
     print(__doc__)

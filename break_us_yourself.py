@@ -65,6 +65,10 @@ def mutate(raw):
 
 # real AlgoVoi-signed evidence shipped in this repo
 PK = base64.b64decode(open(os.path.join(SAMPLE, "public_key.b64")).read().strip())
+# The pack ships its own key, so every verify_pack call below pins this kid out-of-band.
+# Without an anchor each trial would sit at exit 3 and a key-substitution attack would
+# read as "rejected" for the wrong reason.
+SAMPLE_KID = hashlib.sha256(PK).hexdigest()[:16]
 ARCH = json.load(open(os.path.join(SAMPLE, "archive_chain.json")))
 ENV0 = ARCH[0]
 PAYLOAD0, SIG0, _ = V.open_envelope(ENV0)
@@ -113,12 +117,12 @@ def receipt_attacks():
 
 
 def pack_attacks():
-    if quiet(V.verify_pack, SAMPLE) != 0:
+    if quiet(V.verify_pack, SAMPLE, SAMPLE_KID) != 0:
         rec("pack", "baseline verifies", "ANOMALY"); return
 
     def trial(mut):
         d = tempfile.mkdtemp(); dst = os.path.join(d, "p"); shutil.copytree(SAMPLE, dst)
-        mut(dst); acc = quiet(V.verify_pack, dst) == 0; shutil.rmtree(d, ignore_errors=True); return acc
+        mut(dst); acc = quiet(V.verify_pack, dst, SAMPLE_KID) == 0; shutil.rmtree(d, ignore_errors=True); return acc
 
     def t1(p):
         f = os.path.join(p, "archive_chain.json"); b = open(f, "rb").read(); i = len(b) // 2
@@ -198,7 +202,7 @@ def canon():
 
 
 def main():
-    if quiet(V.verify_pack, SAMPLE) != 0:
+    if quiet(V.verify_pack, SAMPLE, SAMPLE_KID) != 0:
         print("sample-evidence-pack does not verify — clone the repo cleanly and retry."); return 2
     reg = None
     try:
