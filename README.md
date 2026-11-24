@@ -1,5 +1,8 @@
 # AlgoVoi — Verify It Yourself
 
+
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
+
 **Don't trust AlgoVoi. Verify us.** In five minutes, prove on your own machine that AlgoVoi's
 agentic payment receipts and evidence are genuine, post-quantum signed, and tamper-evident — offline, with **no AlgoVoi code in
 your trust base**. This is the offline-verifiable x402 agentic payment receipt audit path: same JCS (RFC 8785) substrate, Falcon-1024 signed, re-derivable from the canonical bytes alone.
