@@ -1,6 +1,5 @@
 # AlgoVoi — Verify It Yourself
 
-
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](./LICENSE)
 
 **Don't trust AlgoVoi. Verify us.** In five minutes, prove on your own machine that AlgoVoi's
